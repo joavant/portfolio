@@ -6,13 +6,15 @@
     <title>Portfolio — Joachim SERVANT</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for 3D hero -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <!-- Google Fonts: Playfair Display (Serif header) + Inter (Body) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
     <!-- FontAwesome CDN -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    
+
     <script>
         tailwind.config = {
             theme: {
@@ -22,17 +24,15 @@
                         sans: ['Inter', 'sans-serif'],
                     },
                     colors: {
-                        classic: {
-                            bg: '#fcfbf7',
-                            surface: '#ffffff',
-                            navy: '#0f172a',
-                            slate: '#334155',
-                            muted: '#64748b',
-                            warm: '#f1efe9',
-                            border: '#e2e0d8',
-                            gold: '#b45309',
-                            goldlight: '#fef3c7',
-                        }
+                        ink:      '#06243f',   /* deep navy from the photo */
+                        navy:     '#001028',
+                        teal:     { DEFAULT: '#2ea3a3', light: '#8fcaca', dark: '#1f7a7a' },
+                        sky:      { DEFAULT: '#5b8fb0', mid: '#307090' },
+                        mist:     '#f3f7f8',   /* light cool off-white */
+                        surface:  '#ffffff',
+                        slatey:   '#4a6478',
+                        muted:    '#7a93a3',
+                        borderc:  '#d9e4e7',
                     }
                 }
             }
@@ -40,402 +40,555 @@
     </script>
 
     <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #fcfbf7;
-            color: #1e293b;
+        :root{
+            --ink:#06243f; --navy:#001028; --teal:#2ea3a3; --teal-light:#8fcaca;
+            --sky:#5b8fb0; --sky-mid:#307090; --mist:#f3f7f8; --slatey:#4a6478;
+            --muted:#7a93a3; --borderc:#d9e4e7; --radius:18px;
+        }
+        *{ -webkit-tap-highlight-color: transparent; }
+        body{
+            font-family:'Inter',sans-serif;
+            background-color:var(--mist);
+            color:var(--ink);
+            overflow-x:hidden;
+        }
+        ::selection{ background:var(--teal); color:#fff; }
+
+        /* ---------- Custom scrollbar ---------- */
+        ::-webkit-scrollbar{ width:9px; }
+        ::-webkit-scrollbar-track{ background:var(--mist); }
+        ::-webkit-scrollbar-thumb{ background:#bcd2d6; border-radius:6px; }
+        ::-webkit-scrollbar-thumb:hover{ background:var(--teal); }
+
+        /* ---------- Scroll progress bar ---------- */
+        #progress{
+            position:fixed; top:0; left:0; height:3px; width:0%;
+            background:linear-gradient(90deg,var(--teal),var(--sky),var(--teal-light));
+            z-index:100; transition:width .1s linear;
         }
 
-        /* Custom scrollbar */
-        ::-webkit-scrollbar {
-            width: 8px;
+        /* ---------- Gradient text ---------- */
+        .grad-text{
+            background:linear-gradient(110deg,var(--teal) 0%,var(--sky-mid) 50%,var(--teal-light) 100%);
+            -webkit-background-clip:text; background-clip:text; color:transparent;
+            background-size:200% auto; animation:shine 6s linear infinite;
         }
-        ::-webkit-scrollbar-track {
-            background: #fcfbf7;
+        @keyframes shine{ to{ background-position:200% center; } }
+
+        /* ---------- Hero background ---------- */
+        #hero{ position:relative; isolation:isolate; overflow:hidden; }
+        /* first screen = hero + metrics, exactly one viewport tall (minus sticky nav) → next section never peeks */
+        .first-screen{ min-height:calc(100vh - var(--nav-h,69px)); min-height:calc(100svh - var(--nav-h,69px)); }
+        #bg-canvas{ position:absolute; inset:0; z-index:-2; width:100%; height:100%; }
+        .orb{ position:absolute; border-radius:50%; filter:blur(70px); opacity:.55; z-index:-1; animation:float 14s ease-in-out infinite; }
+        .orb-1{ width:420px; height:420px; background:radial-gradient(circle,#8fcaca,transparent 70%); top:-120px; left:-80px; }
+        .orb-2{ width:480px; height:480px; background:radial-gradient(circle,#5b8fb0,transparent 70%); bottom:-160px; right:-120px; animation-delay:-5s; }
+        .orb-3{ width:300px; height:300px; background:radial-gradient(circle,#2ea3a3,transparent 70%); top:40%; right:30%; animation-delay:-9s; opacity:.35; }
+        @keyframes float{ 0%,100%{ transform:translateY(0) translateX(0); } 50%{ transform:translateY(-30px) translateX(20px); } }
+        #hero::after{ /* soft fade into page */
+            content:""; position:absolute; left:0; right:0; bottom:0; height:140px;
+            background:linear-gradient(to bottom,transparent,var(--mist)); z-index:-1;
         }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 4px;
+
+        /* ---------- Glass card (3D tilt) ---------- */
+        .glass{
+            background:rgba(255,255,255,.55); backdrop-filter:blur(14px);
+            border:1px solid rgba(255,255,255,.7);
+            box-shadow:0 20px 50px -20px rgba(6,36,63,.35);
+            border-radius:var(--radius);
         }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
+        .tilt{ transform-style:preserve-3d; transition:transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; will-change:transform; }
+        /* while tracking the cursor, kill the transition so it follows instantly (no lag) */
+        .tilt.tilting{ transition:none; }
+        .tilt .layer{ transform:translateZ(40px); }
+        .glare{
+            position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:0;
+            background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.6), transparent 60%);
+            transition:opacity .25s; mix-blend-mode:overlay;
+        }
+        .tilt:hover .glare{ opacity:1; }
+
+        /* ---------- Reveal on scroll ---------- */
+        [data-reveal]{ opacity:0; transform:translateY(34px); transition:opacity .7s cubic-bezier(.2,.8,.2,1), transform .7s cubic-bezier(.2,.8,.2,1); }
+        /* higher specificity so Tailwind utility transitions (e.g. transition-transform) don't cancel the fade */
+        html [data-reveal]{ transition:opacity .7s cubic-bezier(.2,.8,.2,1), transform .7s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+        html [data-reveal][data-from="above"]:not(.in){ transform:translateY(-34px); }
+        [data-reveal].in{ opacity:1; transform:none; }
+        html .tilt.tilting{ transition:opacity .7s, box-shadow .25s; }
+        [data-reveal][data-delay="1"]{ transition-delay:.08s; }
+        [data-reveal][data-delay="2"]{ transition-delay:.16s; }
+        [data-reveal][data-delay="3"]{ transition-delay:.24s; }
+        [data-reveal][data-delay="4"]{ transition-delay:.32s; }
+
+        /* ---------- Nav ---------- */
+        .nav-link{ position:relative; }
+        .nav-link::after{ content:""; position:absolute; left:0; bottom:-6px; height:2px; width:0; background:var(--teal); transition:width .3s ease; }
+        .nav-link:hover::after, .nav-link.active::after{ width:100%; }
+        .nav-link.active{ color:var(--ink); }
+
+        /* ---------- Language switch ---------- */
+        .lang-switch{ display:inline-flex; background:rgba(255,255,255,.6); border:1px solid var(--borderc); border-radius:999px; padding:3px; }
+        .lang-btn{ font-size:.72rem; font-weight:600; letter-spacing:.06em; padding:4px 11px; border-radius:999px; color:var(--muted); transition:all .25s; }
+        .lang-btn.active{ background:var(--ink); color:#fff; box-shadow:0 4px 10px -4px rgba(6,36,63,.6); }
+
+        /* ---------- Buttons ---------- */
+        .btn-primary{ background:var(--ink); color:#fff; transition:transform .25s, box-shadow .25s, background .25s; box-shadow:0 14px 30px -12px rgba(6,36,63,.7); }
+        .btn-primary:hover{ transform:translateY(-3px); background:#0a3258; box-shadow:0 20px 40px -12px rgba(6,36,63,.8); }
+        .btn-ghost{ background:rgba(255,255,255,.7); border:1px solid var(--borderc); color:var(--ink); transition:transform .25s, background .25s; }
+        .btn-ghost:hover{ transform:translateY(-3px); background:#fff; }
+
+        /* ---------- Metric counters ---------- */
+        .metric{ transition:transform .3s, box-shadow .3s; }
+        .metric:hover{ transform:translateY(-6px); box-shadow:0 24px 40px -22px rgba(6,36,63,.5); }
+
+        /* ---------- Project / timeline cards ---------- */
+        .card{ transition:transform .3s cubic-bezier(.2,.8,.2,1), box-shadow .3s; }
+        .card:hover{ box-shadow:0 28px 50px -24px rgba(6,36,63,.5); }
+
+        /* timeline dot pulse */
+        .dot-pulse{ box-shadow:0 0 0 0 rgba(46,163,163,.5); animation:pulse 2.4s infinite; }
+        @keyframes pulse{ 0%{ box-shadow:0 0 0 0 rgba(46,163,163,.45);} 70%{ box-shadow:0 0 0 12px rgba(46,163,163,0);} 100%{ box-shadow:0 0 0 0 rgba(46,163,163,0);} }
+
+        /* filter button active */
+        .filter-active{ background:var(--ink) !important; color:#fff !important; border-color:var(--ink) !important; }
+
+        /* scroll-down indicator */
+        .scroll-cue{ animation:bob 1.8s ease-in-out infinite; }
+        @keyframes bob{ 0%,100%{ transform:translateY(0); opacity:.6;} 50%{ transform:translateY(8px); opacity:1;} }
+
+        /* back to top */
+        #toTop{ position:fixed; right:22px; bottom:22px; width:46px; height:46px; border-radius:50%; background:var(--ink); color:#fff;
+            display:grid; place-items:center; cursor:pointer; opacity:0; transform:translateY(20px) scale(.8); transition:all .35s; z-index:90; box-shadow:0 14px 30px -10px rgba(6,36,63,.7); }
+        #toTop.show{ opacity:1; transform:none; }
+        #toTop:hover{ background:var(--teal); }
+
+        /* reduced motion */
+        @media (prefers-reduced-motion: reduce){
+            *{ animation:none !important; transition:none !important; }
+            [data-reveal]{ opacity:1 !important; transform:none !important; }
         }
     </style>
 </head>
-<body class="min-h-screen text-slate-800 selection:bg-slate-900 selection:text-white">
+<body class="min-h-screen text-slatey">
+
+    <div id="progress"></div>
 
     <!-- Sticky Navigation -->
-    <nav class="sticky top-0 z-50 bg-[#fcfbf7]/90 backdrop-blur-md border-b border-classic-border transition-all">
+    <nav class="sticky top-0 z-50 bg-mist/80 backdrop-blur-md border-b border-borderc transition-all">
         <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-            <a href="#" class="font-serif text-xl font-bold tracking-tight text-slate-900 hover:opacity-80 transition-opacity">
+            <a href="#top" class="font-serif text-xl font-bold tracking-tight text-ink hover:opacity-80 transition-opacity">
                 Joachim SERVANT
             </a>
 
-            <!-- Desktop Links -->
-            <div class="hidden md:flex items-center space-x-8 text-sm font-medium text-slate-600">
-                <a href="#projets" class="hover:text-slate-900 transition-colors">Projets</a>
-                <a href="#parcours" class="hover:text-slate-900 transition-colors">Parcours</a>
-                <a href="#competences" class="hover:text-slate-900 transition-colors">Compétences</a>
-                <a href="#contact" class="px-4 py-2 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800 transition-all text-xs tracking-wide uppercase">
-                    Contact
-                </a>
-            </div>
+            <div class="flex items-center gap-5">
+                <!-- Desktop Links -->
+                <div class="hidden md:flex items-center space-x-7 text-sm font-medium text-slatey">
+                    <a href="#projets" class="nav-link hover:text-ink transition-colors" data-i18n="nav.projets">Projets</a>
+                    <a href="#parcours" class="nav-link hover:text-ink transition-colors" data-i18n="nav.parcours">Parcours</a>
+                    <a href="#competences" class="nav-link hover:text-ink transition-colors" data-i18n="nav.competences">Compétences</a>
+                    <a href="#contact" class="px-4 py-2 rounded-lg bg-ink text-white font-medium hover:bg-sky-mid transition-all text-xs tracking-wide uppercase nav-link" data-i18n="nav.contact">Contact</a>
+                </div>
 
-            <!-- Mobile Menu Toggle -->
-            <button id="menu-btn" class="md:hidden text-slate-700 focus:outline-none" aria-label="Menu">
-                <i class="fa-solid fa-bars text-xl"></i>
-            </button>
+                <!-- Language switch -->
+                <div class="lang-switch" role="group" data-i18n-attr="aria-label:lang.label">
+                    <button type="button" data-lang="fr" class="lang-btn active">FR</button>
+                    <button type="button" data-lang="en" class="lang-btn">EN</button>
+                </div>
+
+                <!-- Mobile Menu Toggle -->
+                <button id="menu-btn" class="md:hidden text-ink focus:outline-none" data-i18n-attr="aria-label:nav.menu" aria-label="Menu">
+                    <i class="fa-solid fa-bars text-xl"></i>
+                </button>
+            </div>
         </div>
 
         <!-- Mobile Menu Dropdown -->
-        <div id="mobile-menu" class="hidden md:hidden px-6 pb-4 border-b border-classic-border bg-[#fcfbf7]">
-            <div class="flex flex-col space-y-3 pt-2 text-sm font-medium text-slate-700">
-                <a href="#projets" class="hover:text-slate-900 py-1">Projets</a>
-                <a href="#parcours" class="hover:text-slate-900 py-1">Parcours</a>
-                <a href="#competences" class="hover:text-slate-900 py-1">Compétences</a>
-                <a href="#contact" class="hover:text-slate-900 py-1 text-amber-800 font-semibold">Contact</a>
+        <div id="mobile-menu" class="hidden md:hidden px-6 pb-4 border-b border-borderc bg-mist">
+            <div class="flex flex-col space-y-3 pt-2 text-sm font-medium text-slatey">
+                <a href="#projets" class="hover:text-ink py-1" data-i18n="nav.projets">Projets</a>
+                <a href="#parcours" class="hover:text-ink py-1" data-i18n="nav.parcours">Parcours</a>
+                <a href="#competences" class="hover:text-ink py-1" data-i18n="nav.competences">Compétences</a>
+                <a href="#contact" class="hover:text-ink py-1 text-teal-dark font-semibold" data-i18n="nav.contact">Contact</a>
             </div>
         </div>
     </nav>
 
-    <!-- Header / Hero Section -->
-    <header class="max-w-5xl mx-auto px-6 pt-16 pb-12">
-        <div class="max-w-3xl">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100/60 border border-amber-200 text-amber-900 text-xs font-semibold uppercase tracking-wider mb-6">
-                <span class="w-2 h-2 rounded-full bg-amber-600"></span>
-                Lycéen
-            </div>
-            
-            <h1 class="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-slate-900 leading-tight mb-6">
-                Joachim SERVANT
-            </h1>
+    <!-- ===================== HERO ===================== -->
+    <header id="top" class="relative first-screen flex flex-col">
+        <section id="hero" class="relative flex-1 flex flex-col justify-center">
+            <canvas id="bg-canvas"></canvas>
+            <div class="orb orb-1"></div>
+            <div class="orb orb-2"></div>
+            <div class="orb orb-3"></div>
 
-            <p class="text-lg sm:text-xl text-slate-600 font-light leading-relaxed mb-8">
-                Passionné par l'innovation scientifique, le développement d'intelligence artificielle, la programmation, l'aéronautique et l'engagement citoyen auprès de l'UNICEF et du monde associatif.
-            </p>
+            <div class="w-full max-w-6xl mx-auto px-6 pt-16 pb-24 md:pt-20 md:pb-28">
+                <div class="grid lg:grid-cols-12 gap-12 items-center">
+                    <!-- Left: intro -->
+                    <div class="lg:col-span-7">
+                        <div data-reveal class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-borderc text-teal-dark text-xs font-semibold uppercase tracking-wider mb-6 shadow-sm">
+                            <span class="w-2 h-2 rounded-full bg-teal dot-pulse"></span>
+                            <span data-i18n="hero.badge">Lycéen</span>
+                        </div>
 
-            <!-- Key Tags -->
-            <div class="flex flex-wrap gap-2.5 mb-10">
-                <span class="px-3.5 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 shadow-sm flex items-center gap-2">
-                    <i class="fa-solid fa-microchip text-slate-500"></i> Intelligence Artificielle, RAG, Python
-                </span>
-                <span class="px-3.5 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 shadow-sm flex items-center gap-2">
-                    <i class="fa-solid fa-wind text-slate-500"></i> Aérodynamique Expérimentale
-                </span>
-                <span class="px-3.5 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 shadow-sm flex items-center gap-2">
-                    <i class="fa-solid fa-heart text-amber-600"></i> Engagement Bénévole
-                </span>
-            </div>
+                        <p data-reveal data-delay="1" class="text-sm font-medium text-sky-mid tracking-wide mb-2" data-i18n="hero.intro">Portfolio de</p>
 
-            <div class="flex items-center gap-4">
-                <a href="#projets" class="px-5 py-3 rounded-lg bg-slate-900 text-white font-medium text-sm hover:bg-slate-800 transition-all shadow-sm flex items-center gap-2">
-                    Découvrir mes projets <i class="fa-solid fa-arrow-right text-xs"></i>
-                </a>
-                <a href="#contact" class="px-5 py-3 rounded-lg bg-white border border-slate-300 text-slate-700 font-medium text-sm hover:bg-slate-50 transition-all shadow-sm">
-                    Me contacter
-                </a>
-            </div>
-        </div>
-    </header>
+                        <h1 data-reveal data-delay="1" class="font-serif text-5xl sm:text-6xl lg:text-7xl font-bold text-ink leading-[1.05] mb-5">
+                            Joachim <span class="grad-text">SERVANT</span>
+                        </h1>
 
-    <!-- Key Metrics Grid -->
-    <section class="max-w-5xl mx-auto px-6 py-6">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div class="font-serif text-3xl font-bold text-slate-900 mb-1">4</div>
-                <div class="text-xs font-medium text-slate-500">Projets Majeurs Tech & Physique</div>
+                        <p data-reveal data-delay="2" class="text-lg sm:text-xl text-slatey font-light leading-relaxed mb-8 max-w-xl" data-i18n="hero.desc">
+                            Passionné par l'innovation scientifique, le développement d'intelligence artificielle, la programmation, l'aéronautique et l'engagement citoyen auprès de l'UNICEF et du monde associatif.
+                        </p>
+
+                        <!-- Key Tags -->
+                        <div data-reveal data-delay="3" class="flex flex-wrap gap-2.5 mb-10">
+                            <span class="px-3.5 py-1.5 rounded-md bg-white/80 border border-borderc text-xs font-medium text-slatey shadow-sm flex items-center gap-2">
+                                <i class="fa-solid fa-microchip text-sky-mid"></i> <span data-i18n="hero.tag.ai">Intelligence Artificielle, RAG, Python</span>
+                            </span>
+                            <span class="px-3.5 py-1.5 rounded-md bg-white/80 border border-borderc text-xs font-medium text-slatey shadow-sm flex items-center gap-2">
+                                <i class="fa-solid fa-wind text-sky-mid"></i> <span data-i18n="hero.tag.aero">Aérodynamique Expérimentale</span>
+                            </span>
+                            <span class="px-3.5 py-1.5 rounded-md bg-white/80 border border-borderc text-xs font-medium text-slatey shadow-sm flex items-center gap-2">
+                                <i class="fa-solid fa-heart text-teal"></i> <span data-i18n="hero.tag.eng">Engagement Bénévole</span>
+                            </span>
+                        </div>
+
+                        <div data-reveal data-delay="4" class="flex flex-wrap items-center gap-4">
+                            <a href="#projets" class="btn-primary px-5 py-3 rounded-lg font-medium text-sm flex items-center gap-2">
+                                <span data-i18n="hero.btn1">Découvrir mes projets</span> <i class="fa-solid fa-arrow-right text-xs"></i>
+                            </a>
+                            <a href="#contact" class="btn-ghost px-5 py-3 rounded-lg font-medium text-sm">
+                                <span data-i18n="hero.btn2">Me contacter</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Right: floating 3D glass card -->
+                    <div class="lg:col-span-5 hidden lg:block" data-reveal data-delay="2">
+                        <div class="tilt glass p-7 relative" id="float-card">
+                            <div class="glare"></div>
+                            <div class="layer">
+                                <div class="flex items-center justify-between mb-5">
+                                    <span class="text-xs font-semibold uppercase tracking-wider text-sky-mid" data-i18n="card.now">En ce moment</span>
+                                    <span class="flex items-center gap-1.5 text-xs font-semibold text-teal-dark">
+                                        <span class="w-2 h-2 rounded-full bg-teal dot-pulse"></span> <span data-i18n="card.live">En direct</span>
+                                    </span>
+                                </div>
+                                <h3 class="font-serif text-2xl font-bold text-ink mb-2">J.A.R.V.I.S.</h3>
+                                <p class="text-sm text-slatey leading-relaxed mb-5" data-i18n="card.desc">Assistant personnel local, propulsé par un LLM et de la voix — tout reste sur la machine.</p>
+                                <div class="space-y-3">
+                                    <div>
+                                        <div class="flex justify-between text-xs text-slatey mb-1"><span data-i18n="card.llm">Modèle local</span><span>100%</span></div>
+                                        <div class="h-1.5 rounded-full bg-borderc overflow-hidden"><div class="h-full bg-teal rounded-full" style="width:100%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs text-slatey mb-1"><span data-i18n="card.voice">Voix (TTS)</span><span>100%</span></div>
+                                        <div class="h-1.5 rounded-full bg-borderc overflow-hidden"><div class="h-full bg-sky rounded-full" style="width:100%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs text-slatey mb-1"><span data-i18n="card.privacy">Hors cloud</span><span>100%</span></div>
+                                        <div class="h-1.5 rounded-full bg-borderc overflow-hidden"><div class="h-full bg-teal-light rounded-full" style="width:100%"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- scroll cue -->
+                <div class="flex justify-center mt-40">
+                    <a href="#projets" class="scroll-cue text-muted flex flex-col items-center gap-1 text-xs uppercase tracking-widest">
+                        <span data-i18n="hero.scroll">Explorer</span>
+                        <i class="fa-solid fa-chevron-down"></i>
+                    </a>
+                </div>
             </div>
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div class="font-serif text-3xl font-bold text-slate-900 mb-1">10+</div>
-                <div class="text-xs font-medium text-slate-500">Engagements Associatifs & Concours</div>
+        </section>
+
+    <!-- ===================== KEY METRICS ===================== -->
+    <section class="w-full max-w-5xl mx-auto px-6 pt-6 pb-10 -mt-10 relative z-10">
+        <div id="metrics" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div data-reveal class="metric bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                <div class="font-serif text-4xl font-bold text-ink mb-1" data-count="4">0</div>
+                <div class="text-xs font-medium text-muted" data-i18n="m1.label">Projets Majeurs Tech & Physique</div>
             </div>
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div class="font-serif text-3xl font-bold text-slate-900 mb-1">UNICEF</div>
-                <div class="text-xs font-medium text-slate-500">Jeune Ambassadeur</div>
+            <div data-reveal data-delay="1" class="metric bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                <div class="font-serif text-4xl font-bold text-ink mb-1" data-count="10" data-suffix="+">0</div>
+                <div class="text-xs font-medium text-muted" data-i18n="m2.label">Engagements Associatifs & Concours</div>
+            </div>
+            <div data-reveal data-delay="2" class="metric bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                <div class="font-serif text-3xl font-bold text-teal-dark mb-1">UNICEF</div>
+                <div class="text-xs font-medium text-muted" data-i18n="m3.label">Jeune Ambassadeur</div>
             </div>
         </div>
     </section>
+    </header>
 
-    <!-- Section Projets Majeurs -->
-    <section id="projets" class="max-w-5xl mx-auto px-6 py-16 border-t border-slate-200 mt-8">
-        <div class="mb-10">
-            <h2 class="font-serif text-3xl font-bold text-slate-900 mb-2">Mes projets majeurs</h2>
-            <p class="text-slate-600 text-sm">Développements informatiques et travaux expérimentaux récents.</p>
+    <!-- ===================== PROJETS ===================== -->
+    <section id="projets" class="max-w-5xl mx-auto px-6 py-20 border-t border-borderc mt-8 scroll-mt-20">
+        <div class="mb-10" data-reveal>
+            <h2 class="font-serif text-3xl sm:text-4xl font-bold text-ink mb-2" data-i18n="sec.projets.title">Mes projets majeurs</h2>
+            <p class="text-slatey text-sm" data-i18n="sec.projets.sub">Développements informatiques et travaux expérimentaux récents.</p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <!-- Project Card 1: J.A.R.V.I.S. -->
-            <div class="bg-white rounded-xl border border-slate-200 p-7 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
-                <div>
-                    <div class="flex items-center justify-between mb-4">
-                        <span class="px-2.5 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
-                            En développement et en amélioration
-                        </span>
-                        <i class="fa-solid fa-robot text-slate-400 text-lg"></i>
-                    </div>
-
-                    <h3 class="font-serif text-2xl font-bold text-slate-900 mb-3">Project J.A.R.V.I.S.</h3>
-                    <p class="text-slate-600 text-sm leading-relaxed mb-6">
-                        J.A.R.V.I.S. est un assistant domestique inspiré d'IRON MAN, pensé pour Linux (GNOME). Un LLM local tourne via Ollama, appelle des outils (tool calling) pour piloter l'ordinateur, puis répond à voix haute avec Piper TTS. Rien n'est envoyé dans le cloud, hors météo et IP publique.
-                    </p>
-
-                    <div class="flex flex-wrap gap-2 mb-6">
-                        <span class="px-2.5 py-1 rounded bg-slate-100 text-slate-600 text-xs font-medium">Python</span>
-                        <span class="px-2.5 py-1 rounded bg-slate-100 text-slate-600 text-xs font-medium">Ollama & ChromaDB</span>
-                        <span class="px-2.5 py-1 rounded bg-slate-100 text-slate-600 text-xs font-medium">Piper TTS</span>
-                    </div>
+            <!-- J.A.R.V.I.S. -->
+            <div data-reveal class="tilt card bg-surface rounded-2xl border border-borderc p-7 shadow-sm relative overflow-hidden">
+                <div class="glare"></div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="px-2.5 py-1 rounded bg-teal-light/40 text-teal-dark border border-teal-light text-xs font-semibold" data-i18n="jarvis.badge">En développement et en amélioration</span>
+                    <i class="fa-solid fa-robot text-sky-mid text-lg"></i>
                 </div>
-
-                <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <span class="text-xs text-slate-400">Code disponible sur GitHub</span>
-                    <a href="https://github.com/joavant/Jarvis" target="_blank" class="text-xs font-semibold text-slate-900 hover:text-amber-800 transition-colors inline-flex items-center gap-1.5">
-                        Consulter <i class="fa-brands fa-github"></i>
+                <h3 class="font-serif text-2xl font-bold text-ink mb-3">Project J.A.R.V.I.S.</h3>
+                <p class="text-slatey text-sm leading-relaxed mb-6" data-i18n="jarvis.desc">
+                    J.A.R.V.I.S. est un assistant domestique inspiré d'IRON MAN, pensé pour Linux (GNOME). Un LLM local tourne via Ollama, appelle des outils (tool calling) pour piloter l'ordinateur, puis répond à voix haute avec Piper TTS. Rien n'est envoyé dans le cloud, hors météo et IP publique.
+                </p>
+                <div class="flex flex-wrap gap-2 mb-6">
+                    <span class="px-2.5 py-1 rounded bg-mist text-slatey text-xs font-medium border border-borderc">Python</span>
+                    <span class="px-2.5 py-1 rounded bg-mist text-slatey text-xs font-medium border border-borderc" data-i18n="jarvis.chip2">Ollama & ChromaDB</span>
+                    <span class="px-2.5 py-1 rounded bg-mist text-slatey text-xs font-medium border border-borderc">Piper TTS</span>
+                </div>
+                <div class="pt-4 border-t border-borderc flex items-center justify-between">
+                    <span class="text-xs text-muted" data-i18n="jarvis.footer">Code disponible sur GitHub</span>
+                    <a href="https://github.com/joavant/Jarvis" target="_blank" class="text-xs font-semibold text-ink hover:text-teal-dark transition-colors inline-flex items-center gap-1.5">
+                        <span data-i18n="jarvis.link">Consulter</span> <i class="fa-brands fa-github"></i>
                     </a>
                 </div>
             </div>
 
-            <!-- Project Card 2: Soufflerie -->
-            <div class="bg-white rounded-xl border border-slate-200 p-7 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
-                <div>
-                    <div class="flex items-center justify-between mb-4">
-                        <span class="px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-                            Finalisé
-                        </span>
-                        <i class="fa-solid fa-wind text-slate-400 text-lg"></i>
-                    </div>
-
-                    <h3 class="font-serif text-2xl font-bold text-slate-900 mb-3">Soufflerie Aérodynamique</h3>
-                    <p class="text-slate-600 text-sm leading-relaxed mb-6">
-                        Conception et assemblage d’une soufflerie physique expérimentale permettant d'observer la pénétration dans l’air ainsi que l'aérodynamique de divers objets.
-                    </p>
-
-                    <div class="flex flex-wrap gap-2 mb-6">
-                        <span class="px-2.5 py-1 rounded bg-slate-100 text-slate-600 text-xs font-medium">Physique Appliquée</span>
-                        <span class="px-2.5 py-1 rounded bg-slate-100 text-slate-600 text-xs font-medium">Modélisation</span>
-                        <span class="px-2.5 py-1 rounded bg-slate-100 text-slate-600 text-xs font-medium">Tests Pratiques</span>
-                    </div>
+            <!-- Soufflerie -->
+            <div data-reveal data-delay="1" class="tilt card bg-surface rounded-2xl border border-borderc p-7 shadow-sm relative overflow-hidden">
+                <div class="glare"></div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold" data-i18n="soufflerie.badge">Finalisé</span>
+                    <i class="fa-solid fa-wind text-sky-mid text-lg"></i>
                 </div>
-
-                <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <span class="text-xs text-slate-400">Démonstration vidéo</span>
-                    <a href="https://www.youtube.com/embed/zZSfZBnjHd4?autoplay=1&end=1080" target="_blank" class="text-xs font-semibold text-slate-900 hover:text-amber-800 transition-colors inline-flex items-center gap-1.5">
-                        Voir la vidéo <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                <h3 class="font-serif text-2xl font-bold text-ink mb-3" data-i18n="soufflerie.title">Soufflerie Aérodynamique</h3>
+                <p class="text-slatey text-sm leading-relaxed mb-6" data-i18n="soufflerie.desc">
+                    Conception et assemblage d'une soufflerie physique expérimentale permettant d'observer la pénétration dans l'air ainsi que l'aérodynamique de divers objets.
+                </p>
+                <div class="flex flex-wrap gap-2 mb-6">
+                    <span class="px-2.5 py-1 rounded bg-mist text-slatey text-xs font-medium border border-borderc" data-i18n="soufflerie.chip1">Physique Appliquée</span>
+                    <span class="px-2.5 py-1 rounded bg-mist text-slatey text-xs font-medium border border-borderc" data-i18n="soufflerie.chip2">Modélisation</span>
+                    <span class="px-2.5 py-1 rounded bg-mist text-slatey text-xs font-medium border border-borderc" data-i18n="soufflerie.chip3">Tests Pratiques</span>
+                </div>
+                <div class="pt-4 border-t border-borderc flex items-center justify-between">
+                    <span class="text-xs text-muted" data-i18n="soufflerie.footer">Démonstration vidéo</span>
+                    <a href="https://www.youtube.com/embed/zZSfZBnjHd4?autoplay=1&end=1080" target="_blank" class="text-xs font-semibold text-ink hover:text-teal-dark transition-colors inline-flex items-center gap-1.5">
+                        <span data-i18n="soufflerie.link">Voir la vidéo</span> <i class="fa-solid fa-arrow-up-right-from-square"></i>
                     </a>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- Section Timeline / Parcours -->
-    <section id="parcours" class="max-w-5xl mx-auto px-6 py-16 border-t border-slate-200">
-        <div class="flex flex-col md:flex-row md:items-end justify-between mb-10">
+    <!-- ===================== PARCOURS ===================== -->
+    <section id="parcours" class="max-w-5xl mx-auto px-6 py-20 border-t border-borderc scroll-mt-20">
+        <div class="flex flex-col md:flex-row md:items-end justify-between mb-10" data-reveal>
             <div>
-                <h2 class="font-serif text-3xl font-bold text-slate-900 mb-2">Parcours & Engagements</h2>
-                <p class="text-slate-600 text-sm">Projets, stages d'observation et bénévolat.</p>
+                <h2 class="font-serif text-3xl sm:text-4xl font-bold text-ink mb-2" data-i18n="sec.parcours.title">Parcours & Engagements</h2>
+                <p class="text-slatey text-sm" data-i18n="sec.parcours.sub">Projets, stages d'observation et bénévolat.</p>
             </div>
-
-            <!-- Timeline Filter Tabs -->
             <div class="flex flex-wrap gap-2 mt-4 md:mt-0" id="filter-container">
-                <button data-filter="all" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white filter-btn transition-colors">Tous</button>
-                <button data-filter="science" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 filter-btn transition-colors">Sciences & Recherche</button>
-                <button data-filter="benevolat" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 filter-btn transition-colors">Bénévolat</button>
+                <button data-filter="all" class="filter-btn filter-active px-3.5 py-1.5 rounded-md text-xs font-medium bg-ink text-white border border-ink transition-colors" data-i18n="filter.all">Tous</button>
+                <button data-filter="science" class="filter-btn px-3.5 py-1.5 rounded-md text-xs font-medium bg-white border border-borderc text-slatey hover:bg-mist transition-colors" data-i18n="filter.science">Sciences & Recherche</button>
+                <button data-filter="benevolat" class="filter-btn px-3.5 py-1.5 rounded-md text-xs font-medium bg-white border border-borderc text-slatey hover:bg-mist transition-colors" data-i18n="filter.benevolat">Bénévolat</button>
             </div>
         </div>
 
-        <!-- Timeline Container -->
-        <div class="relative border-l-2 border-slate-200 ml-4 md:ml-32 space-y-8">
+        <div class="relative border-l-2 border-borderc ml-4 md:ml-32 space-y-8">
 
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">2026 – 2026</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">2026 – 2026</span>
+            <!-- GEN HACK -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24">2026 – 2026</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1">2026 – 2026</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900"> <a href="https://genhacks-open.devpost.com/?_gl=1*1igqb1i*_ga*MjA2Mjc2NDY4Mi4xNzk2Mzc3ODUy*_ga_0YHJK3Y10M*czE3OTYzNzc4NTIkbzEkZzAkdDE3OTYzNzc5MTMkajYwJGwwJGgw"> GEN HACK </a> </h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Perso</span>
+                        <h3 class="font-serif text-lg font-bold text-ink"> <a href="https://genhacks-open.devpost.com/" target="_blank" class="hover:text-teal-dark transition-colors">GEN HACK</a> </h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.perso">Perso</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
-                        Création d'un detecteur de musique généré par ia.<a href="https://joavant.github.io/ia-song-detector/"> Lien de notre projet </a>
+                    <p class="text-slatey text-sm leading-relaxed">
+                        <span data-i18n="gen.desc">Création d'un détecteur de musique générée par IA.</span> <a href="https://joavant.github.io/ia-song-detector/" target="_blank" class="font-semibold text-ink hover:underline" data-i18n="gen.link">Lien de notre projet</a>
                     </p>
                 </div>
             </div>
 
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">2026 – 2026</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">2026 – 2026</span>
+            <!-- NASA -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24">2026 – 2026</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1">2026 – 2026</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">NASA SPACE APP HACKATON</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Perso</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">NASA SPACE APP HACKATHON</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.perso">Perso</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
-                        Particpation au concours avec une equipe de 5 personnes. Création d'un systeme de navigation pour Mars.<a href="https://nasa-martian-map-6-3.vercel.app/"> Lien de notre projet </a>
+                    <p class="text-slatey text-sm leading-relaxed">
+                        <span data-i18n="nasa.desc">Participation au concours avec une équipe de 5 personnes. Création d'un système de navigation pour Mars.</span> <a href="https://nasa-martian-map-6-3.vercel.app/" target="_blank" class="font-semibold text-ink hover:underline" data-i18n="gen.link">Lien de notre projet</a>
                     </p>
                 </div>
             </div>
 
-            <!-- Item 1 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">2025 – 2026</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">2025 – 2026</span>
+            <!-- DIVA -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24">2025 – 2026</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1">2025 – 2026</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Concours CGénial — Projet DIVA</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Lycée</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Concours CGénial — Projet DIVA</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.lycee">Lycée</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="diva.desc">
                         Sélection et soutenance du projet scientifique innovant DIVA devant un jury dans le cadre du concours national CGénial.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 2 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">2025 – 2026</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">2025 – 2026</span>
+            <!-- BIONEXTGEN -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24">2025 – 2026</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1">2025 – 2026</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Projet BIONEXTGEN</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Lycée</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Projet BIONEXTGEN</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.lycee">Lycée</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed mb-3">
+                    <p class="text-slatey text-sm leading-relaxed mb-3" data-i18n="bio.desc">
                         Immersion en conditions de recherche appliquée autour d'un projet d'innovation scientifique.
                     </p>
-                    <a href="https://www.instagram.com/bionextgen_13/" target="_blank" class="text-xs font-semibold text-slate-800 hover:underline inline-flex items-center gap-1">
-                        <i class="fa-brands fa-instagram text-slate-500"></i> Voir la page Instagram
-                    </a><br>
-                    <a href="https://www.bio-nextgen.com/" target="_blank" class="text-xs font-semibold text-slate-800 hover:underline inline-flex items-center gap-1">
-                        <i class="fa-solid fa-globe text-slate-500"></i> Voir le site internet 
-                    </a>
+                    <div class="flex flex-wrap gap-3">
+                        <a href="https://www.instagram.com/bionextgen_13/" target="_blank" class="text-xs font-semibold text-ink hover:underline inline-flex items-center gap-1"><i class="fa-brands fa-instagram text-sky-mid"></i> <span data-i18n="bio.ig">Voir la page Instagram</span></a>
+                        <a href="https://www.bio-nextgen.com/" target="_blank" class="text-xs font-semibold text-ink hover:underline inline-flex items-center gap-1"><i class="fa-solid fa-globe text-sky-mid"></i> <span data-i18n="bio.site">Voir le site internet</span></a>
+                    </div>
                 </div>
             </div>
 
-            <!-- Item 3 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-amber-600"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">2025 – 2026</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">2025 – 2026</span>
+            <!-- UNICEF journée -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-teal"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24">2025 – 2026</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1">2025 – 2026</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Journée de l'Enfant — UNICEF</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-900 font-medium">Engagement</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Journée de l'Enfant — UNICEF</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-teal-light/40 text-teal-dark font-medium border border-teal-light" data-i18n="meta.engagement">Engagement</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="unicef.desc">
                         Implication active dans la sensibilisation et l'organisation d'ateliers pour la défense et l'application des droits de l'enfant.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 4 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">Été 2025</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">Été 2025</span>
+            <!-- Idéklic 2 -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24" data-i18n="date.ete2025">Été 2025</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1" data-i18n="date.ete2025">Été 2025</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Festival Idéklic — 2ème Édition</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Bénévolat</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Festival Idéklic — 2ème Édition</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.benevolat">Bénévolat</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="ideklic2.desc">
                         Quatre jours d'animation bénévole d'un atelier d'écriture et de création de mangas, en collaboration avec l'artiste Caro-lyn.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 5 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-amber-600"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">Courant 2025</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">Courant 2025 — Marseille</span>
+            <!-- Jeune Ambassadeur -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-teal"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24" data-i18n="date.courant2025">Courant 2025</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1" data-i18n="date.courant2025">Courant 2025 — Marseille</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Jeune Ambassadeur UNICEF</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-900 font-medium">CIDE</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Jeune Ambassadeur UNICEF</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-teal-light/40 text-teal-dark font-medium border border-teal-light" data-i18n="meta.cide">CIDE</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="amb.desc">
                         Partenariat avec la Ligue 13 de l'Enseignement à la suite de la Convention Internationale des Droits de l'Enfant. Animation d'un jeu éducatif.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 6 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">Courant 2025</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">Courant 2025 — Marseille</span>
+            <!-- Marche -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24" data-i18n="date.courant2025">Courant 2025</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1" data-i18n="date.courant2025">Courant 2025 — Marseille</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Marche pour l'Inclusion & la Biodiversité</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Éco-citoyen</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Marche pour l'Inclusion & la Biodiversité</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.eco">Éco-citoyen</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="marche.desc">
                         Participation sur le terrain à une initiative solidaire et éco-citoyenne favorisant la biodiversité urbaine et la cohésion sociale.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 7 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">Janvier 2025</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">Janvier 2025 (Classe de 3ème)</span>
+            <!-- CNRS -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24" data-i18n="date.janv2025">Janvier 2025</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1" data-i18n="date.janv2025">Janvier 2025 (Classe de 3ème)</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Stage au CNRS Grenoble</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Physique</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Stage au CNRS Grenoble</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.physique">Physique</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
-                        Stage d'observation au Centre National de la Recherche Scientifique. Découverte de la recherche fondamentale, de la matiere condensée et la superconductivité à très basse température.
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="cnrs.desc">
+                        Stage d'observation au Centre National de la Recherche Scientifique. Découverte de la recherche fondamentale, de la matière condensée et la supraconductivité à très basse température.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 8 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">2024 – 2025</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">2024 – 2025 (Classe de 3ème)</span>
+            <!-- Journal des Minots -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24">2024 – 2025</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1">2024 – 2025</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Rédacteur au Journal des Minots</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Rédaction</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Rédacteur au Journal des Minots</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.redaction">Rédaction</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="minots.desc">
                         Rédaction d'articles et travaux d'écriture pour le journal de l'établissement scolaire.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 9 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">Été 2024</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">Été 2024</span>
+            <!-- Idéklic 1 -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="benevolat" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24" data-i18n="date.ete2024">Été 2024</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1" data-i18n="date.ete2024">Été 2024</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Festival Idéklic — 1ère Édition</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Bénévolat</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Festival Idéklic — 1ère Édition</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.benevolat">Bénévolat</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="ideklic1.desc">
                         Premier engagement bénévole de 4 jours pour encadrer et animer un atelier d'initiation au biathlon pour enfants.
                     </p>
                 </div>
             </div>
 
-            <!-- Item 10 -->
-            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science">
-                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-white border-2 border-slate-800"></div>
-                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-slate-400 text-right w-24">Classe de 4ème</div>
-                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <span class="md:hidden text-xs font-semibold text-slate-400 block mb-1">Classe de 4ème</span>
+            <!-- Don Bosco -->
+            <div class="timeline-item relative pl-6 md:pl-10 group" data-category="science" data-reveal>
+                <div class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface border-2 border-ink"></div>
+                <div class="hidden md:block absolute -left-32 top-1 text-xs font-semibold text-muted text-right w-24" data-i18n="date.c4">Classe de 4ème</div>
+                <div class="card bg-surface p-6 rounded-2xl border border-borderc shadow-sm">
+                    <span class="md:hidden text-xs font-semibold text-muted block mb-1" data-i18n="date.c4">Classe de 4ème</span>
                     <div class="flex items-center justify-between mb-1">
-                        <h3 class="font-serif text-lg font-bold text-slate-900">Stage de Découverte Technique — Don Bosco</h3>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Tech CIEL</span>
+                        <h3 class="font-serif text-lg font-bold text-ink">Stage de Découverte Technique — Don Bosco</h3>
+                        <span class="text-xs px-2 py-0.5 rounded bg-mist text-slatey font-medium border border-borderc" data-i18n="meta.ciel">Tech CIEL</span>
                     </div>
-                    <p class="text-slate-600 text-sm leading-relaxed">
+                    <p class="text-slatey text-sm leading-relaxed" data-i18n="donbosco.desc">
                         Immersion technique axée sur la filière BAC CIEL (Cybersécurité, Informatique, Réseaux et Électronique).
                     </p>
                 </div>
@@ -444,112 +597,396 @@
         </div>
     </section>
 
-    <!-- Section Compétences -->
-    <section id="competences" class="max-w-5xl mx-auto px-6 py-16 border-t border-slate-200">
-        <div class="mb-10">
-            <h2 class="font-serif text-3xl font-bold text-slate-900 mb-2">Domaines de Compétences</h2>
-            <p class="text-slate-600 text-sm">Aperçu, mais il y a encore beaucoup de choses que j'ai envie d'apprendre !</p>
+    <!-- ===================== COMPETENCES ===================== -->
+    <section id="competences" class="max-w-5xl mx-auto px-6 py-20 border-t border-borderc scroll-mt-20">
+        <div class="mb-10" data-reveal>
+            <h2 class="font-serif text-3xl sm:text-4xl font-bold text-ink mb-2" data-i18n="sec.comp.title">Domaines de Compétences</h2>
+            <p class="text-slatey text-sm" data-i18n="sec.comp.sub">Aperçu, mais il y a encore beaucoup de choses que j'ai envie d'apprendre !</p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-800 mb-4">
-                    <i class="fa-solid fa-laptop-code"></i>
-                </div>
-                <h3 class="font-serif text-lg font-bold text-slate-900 mb-2">Sciences & IA</h3>
-                <ul class="text-slate-600 text-sm space-y-2">
-                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-slate-400"></i> Python & Ollama</li>
+            <div data-reveal class="card bg-surface p-7 rounded-2xl border border-borderc shadow-sm hover:-translate-y-1.5 transition-transform">
+                <div class="w-11 h-11 rounded-xl bg-teal-light/40 flex items-center justify-center text-teal-dark mb-4"><i class="fa-solid fa-laptop-code"></i></div>
+                <h3 class="font-serif text-lg font-bold text-ink mb-3" data-i18n="comp1.title">Sciences & IA</h3>
+                <ul class="text-slatey text-sm space-y-2">
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-teal"></i> Python & Ollama</li>
                 </ul>
             </div>
-
-            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-800 mb-4">
-                    <i class="fa-solid fa-pen-nib"></i>
-                </div>
-                <h3 class="font-serif text-lg font-bold text-slate-900 mb-2">Rédaction & Médias</h3>
-                <ul class="text-slate-600 text-sm space-y-2">
-                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-slate-400"></i> Rédaction d'articles scolaires</li>
-                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-slate-400"></i> Communication d'équipe</li>
-                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-slate-400"></i> Revue scientifique</li>
+            <div data-reveal data-delay="1" class="card bg-surface p-7 rounded-2xl border border-borderc shadow-sm hover:-translate-y-1.5 transition-transform">
+                <div class="w-11 h-11 rounded-xl bg-teal-light/40 flex items-center justify-center text-teal-dark mb-4"><i class="fa-solid fa-pen-nib"></i></div>
+                <h3 class="font-serif text-lg font-bold text-ink mb-3" data-i18n="comp2.title">Rédaction & Médias</h3>
+                <ul class="text-slatey text-sm space-y-2">
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-teal"></i> <span data-i18n="comp2.li1">Rédaction d'articles scolaires</span></li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-teal"></i> <span data-i18n="comp2.li2">Communication d'équipe</span></li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-teal"></i> <span data-i18n="comp2.li3">Revue scientifique</span></li>
                 </ul>
             </div>
-
-            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-800 mb-4">
-                    <i class="fa-solid fa-people-roof"></i>
-                </div>
-                <h3 class="font-serif text-lg font-bold text-slate-900 mb-2">Engagement Citoyen</h3>
-                <ul class="text-slate-600 text-sm space-y-2">
-                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-slate-400"></i> Ambassadeur UNICEF (CIDE)</li>
-                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-slate-400"></i> Animation d'ateliers pour enfants</li>
-                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-slate-400"></i> Sensibilisation éco-citoyenne</li>
+            <div data-reveal data-delay="2" class="card bg-surface p-7 rounded-2xl border border-borderc shadow-sm hover:-translate-y-1.5 transition-transform">
+                <div class="w-11 h-11 rounded-xl bg-teal-light/40 flex items-center justify-center text-teal-dark mb-4"><i class="fa-solid fa-people-roof"></i></div>
+                <h3 class="font-serif text-lg font-bold text-ink mb-3" data-i18n="comp3.title">Engagement Citoyen</h3>
+                <ul class="text-slatey text-sm space-y-2">
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-teal"></i> <span data-i18n="comp3.li1">Ambassadeur UNICEF (CIDE)</span></li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-teal"></i> <span data-i18n="comp3.li2">Animation d'ateliers pour enfants</span></li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-angle-right text-xs text-teal"></i> <span data-i18n="comp3.li3">Sensibilisation éco-citoyenne</span></li>
                 </ul>
             </div>
         </div>
     </section>
 
-    <!-- Section Contact -->
-    <section id="contact" class="max-w-5xl mx-auto px-6 py-16 border-t border-slate-200">
-        <div class="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center shadow-sm">
-            <h2 class="font-serif text-3xl font-bold text-slate-900 mb-3">Me Contacter</h2>
-            <p class="text-slate-600 max-w-lg mx-auto text-sm leading-relaxed mb-8">
+    <!-- ===================== CONTACT ===================== -->
+    <section id="contact" class="max-w-5xl mx-auto px-6 py-20 border-t border-borderc scroll-mt-20">
+        <div data-reveal class="bg-gradient-to-br from-ink to-navy rounded-3xl p-8 sm:p-12 text-center shadow-xl relative overflow-hidden">
+            <div class="orb orb-2" style="opacity:.25"></div>
+            <h2 class="font-serif text-3xl sm:text-4xl font-bold text-white mb-3" data-i18n="sec.contact.title">Me Contacter</h2>
+            <p class="text-slate-300 max-w-lg mx-auto text-sm leading-relaxed mb-8" data-i18n="sec.contact.desc">
                 Pour parler d'un projet, d'une collaboration ou simplement pour échanger, n'hésitez pas à me contacter via mes réseaux sociaux ou par email. Je suis ouvert à toutes les discussions constructives et aux opportunités d'apprentissage.
             </p>
-
             <div class="flex flex-wrap items-center justify-center gap-4">
-                <a href="https://github.com/joavant" target="_blank" class="px-6 py-3 rounded-lg bg-slate-900 text-white font-medium text-sm hover:bg-slate-800 transition-all flex items-center gap-2 shadow-sm">
-                    <i class="fa-brands fa-github text-base"></i> Profil GitHub
+                <a href="https://github.com/joavant" target="_blank" class="px-6 py-3 rounded-lg bg-white text-ink font-medium text-sm hover:bg-teal-light transition-all flex items-center gap-2 shadow-sm">
+                    <i class="fa-brands fa-github text-base"></i> <span data-i18n="contact.github">Profil GitHub</span>
                 </a>
-                <a href="https://www.instagram.com/joachim_vant/" target="_blank" class="px-6 py-3 rounded-lg bg-white border border-slate-300 text-slate-800 font-medium text-sm hover:bg-slate-50 transition-all flex items-center gap-2 shadow-sm">
-                    <i class="fa-brands fa-instagram text-base text-pink-700"></i> Instagram
+                <a href="https://www.instagram.com/joachim_vant/" target="_blank" class="px-6 py-3 rounded-lg bg-transparent border border-white/40 text-white font-medium text-sm hover:bg-white/10 transition-all flex items-center gap-2 shadow-sm">
+                    <i class="fa-brands fa-instagram text-base text-teal-light"></i> <span data-i18n="contact.instagram">Instagram</span>
                 </a>
             </div>
         </div>
     </section>
 
-    <!-- Footer -->
-    <footer class="border-t border-slate-200 bg-white py-8 text-center text-xs text-slate-500">
+    <!-- ===================== FOOTER ===================== -->
+    <footer class="border-t border-borderc bg-surface py-8 text-center text-xs text-muted">
         <div class="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span>© 2026 Joachim SERVANT. Tous droits réservés.</span>
-            <span>Lycéen</span>
+            <span data-i18n="footer.copy">© 2026 Joachim SERVANT. Tous droits réservés.</span>
+            <span data-i18n="footer.tag">Lycéen</span>
         </div>
     </footer>
 
-    <!-- Vanilla JS Logic -->
+    <!-- Back to top -->
+    <div id="toTop" aria-label="Back to top"><i class="fa-solid fa-arrow-up"></i></div>
+
+    <!-- ===================== SCRIPTS ===================== -->
     <script>
-        // Mobile Navigation Toggle
-        const menuBtn = document.getElementById('menu-btn');
-        const mobileMenu = document.getElementById('mobile-menu');
+    /* =========================================================
+       I18N  (FR / EN)
+    ========================================================= */
+    const T = {
+        fr: {
+            'nav.projets':'Projets','nav.parcours':'Parcours','nav.competences':'Compétences','nav.contact':'Contact','nav.menu':'Menu',
+            'hero.badge':'Lycéen','hero.intro':'Portfolio de',
+            'hero.desc':"Passionné par l'innovation scientifique, le développement d'intelligence artificielle, la programmation, l'aéronautique et l'engagement citoyen auprès de l'UNICEF et du monde associatif.",
+            'hero.tag.ai':'Intelligence Artificielle, RAG, Python','hero.tag.aero':'Aérodynamique Expérimentale','hero.tag.eng':'Engagement Bénévole',
+            'hero.btn1':"Découvrir mes projets",'hero.btn2':'Me contacter','hero.scroll':'Explorer',
+            'card.now':'En ce moment','card.live':'En direct','card.desc':"Assistant personnel local, propulsé par un LLM et de la voix — tout reste sur la machine.",
+            'card.llm':'Modèle local','card.voice':'Voix (TTS)','card.privacy':'Hors cloud',
+            'm1.label':'Projets Majeurs Tech & Physique','m2.label':'Engagements Associatifs & Concours','m3.label':'Jeune Ambassadeur',
+            'sec.projets.title':'Mes projets majeurs','sec.projets.sub':'Développements informatiques et travaux expérimentaux récents.',
+            'jarvis.badge':'En développement et en amélioration',
+            'jarvis.desc':"J.A.R.V.I.S. est un assistant domestique inspiré d'IRON MAN, pensé pour Linux (GNOME). Un LLM local tourne via Ollama, appelle des outils (tool calling) pour piloter l'ordinateur, puis répond à voix haute avec Piper TTS. Rien n'est envoyé dans le cloud, hors météo et IP publique.",
+            'jarvis.chip2':'Ollama & ChromaDB','jarvis.footer':'Code disponible sur GitHub','jarvis.link':'Consulter',
+            'soufflerie.badge':'Finalisé','soufflerie.title':'Soufflerie Aérodynamique',
+            'soufflerie.desc':"Conception et assemblage d'une soufflerie physique expérimentale permettant d'observer la pénétration dans l'air ainsi que l'aérodynamique de divers objets.",
+            'soufflerie.chip1':'Physique Appliquée','soufflerie.chip2':'Modélisation','soufflerie.chip3':'Tests Pratiques',
+            'soufflerie.footer':'Démonstration vidéo','soufflerie.link':"Voir la vidéo",
+            'sec.parcours.title':'Parcours & Engagements','sec.parcours.sub':'Projets, stages d\'observation et bénévolat.',
+            'filter.all':'Tous','filter.science':'Sciences & Recherche','filter.benevolat':'Bénévolat',
+            'meta.perso':'Perso','meta.lycee':'Lycée','meta.engagement':'Engagement','meta.benevolat':'Bénévolat','meta.cide':'CIDE',
+            'meta.eco':'Éco-citoyen','meta.physique':'Physique','meta.redaction':'Rédaction','meta.ciel':'Tech CIEL',
+            'gen.desc':"Création d'un détecteur de musique générée par IA.",'gen.link':"Lien de notre projet",
+            'nasa.desc':"Participation au concours avec une équipe de 5 personnes. Création d'un système de navigation pour Mars.",
+            'diva.desc':"Sélection et soutenance du projet scientifique innovant DIVA devant un jury dans le cadre du concours national CGénial.",
+            'bio.desc':"Immersion en conditions de recherche appliquée autour d'un projet d'innovation scientifique.",
+            'bio.ig':"Voir la page Instagram",'bio.site':"Voir le site internet",
+            'unicef.desc':"Implication active dans la sensibilisation et l'organisation d'ateliers pour la défense et l'application des droits de l'enfant.",
+            'ideklic2.desc':"Quatre jours d'animation bénévole d'un atelier d'écriture et de création de mangas, en collaboration avec l'artiste Caro-lyn.",
+            'amb.desc':"Partenariat avec la Ligue 13 de l'Enseignement à la suite de la Convention Internationale des Droits de l'Enfant. Animation d'un jeu éducatif.",
+            'marche.desc':"Participation sur le terrain à une initiative solidaire et éco-citoyenne favorisant la biodiversité urbaine et la cohésion sociale.",
+            'cnrs.desc':"Stage d'observation au Centre National de la Recherche Scientifique. Découverte de la recherche fondamentale, de la matière condensée et la supraconductivité à très basse température.",
+            'minots.desc':"Rédaction d'articles et travaux d'écriture pour le journal de l'établissement scolaire.",
+            'ideklic1.desc':"Premier engagement bénévole de 4 jours pour encadrer et animer un atelier d'initiation au biathlon pour enfants.",
+            'donbosco.desc':"Immersion technique axée sur la filière BAC CIEL (Cybersécurité, Informatique, Réseaux et Électronique).",
+            'date.ete2025':'Été 2025','date.courant2025':'Courant 2025','date.janv2025':'Janvier 2025','date.ete2024':'Été 2024','date.c4':'Classe de 4ème',
+            'sec.comp.title':'Domaines de Compétences','sec.comp.sub':"Aperçu, mais il y a encore beaucoup de choses que j'ai envie d'apprendre !",
+            'comp1.title':'Sciences & IA','comp2.title':'Rédaction & Médias','comp3.title':'Engagement Citoyen',
+            'comp2.li1':"Rédaction d'articles scolaires",'comp2.li2':'Communication d\'équipe','comp2.li3':'Revue scientifique',
+            'comp3.li1':'Ambassadeur UNICEF (CIDE)','comp3.li2':"Animation d'ateliers pour enfants",'comp3.li3':'Sensibilisation éco-citoyenne',
+            'sec.contact.title':'Me Contacter','sec.contact.desc':"Pour parler d'un projet, d'une collaboration ou simplement pour échanger, n'hésitez pas à me contacter via mes réseaux sociaux ou par email. Je suis ouvert à toutes les discussions constructives et aux opportunités d'apprentissage.",
+            'contact.github':'Profil GitHub','contact.instagram':'Instagram',
+            'footer.copy':'© 2026 Joachim SERVANT. Tous droits réservés.','footer.tag':'Lycéen',
+            'lang.label':'Choix de la langue'
+        },
+        en: {
+            'nav.projets':'Projects','nav.parcours':'Journey','nav.competences':'Skills','nav.contact':'Contact','nav.menu':'Menu',
+            'hero.badge':'High School Student','hero.intro':'Portfolio of',
+            'hero.desc':"Passionate about scientific innovation, artificial intelligence development, programming, aeronautics and civic engagement with UNICEF and the non-profit world.",
+            'hero.tag.ai':'Artificial Intelligence, RAG, Python','hero.tag.aero':'Experimental Aerodynamics','hero.tag.eng':'Volunteer Engagement',
+            'hero.btn1':'Discover my projects','hero.btn2':'Get in touch','hero.scroll':'Explore',
+            'card.now':'Right now','card.live':'Live','card.desc':'A local personal assistant powered by an LLM and voice — everything stays on the machine.',
+            'card.llm':'Local model','card.voice':'Voice (TTS)','card.privacy':'Off the cloud',
+            'm1.label':'Major Tech & Physics Projects','m2.label':'Volunteering & Competitions','m3.label':'Youth Ambassador',
+            'sec.projets.title':'My major projects','sec.projets.sub':'Recent software developments and experimental work.',
+            'jarvis.badge':'In development & improving',
+            'jarvis.desc':"J.A.R.V.I.S. is a home assistant inspired by IRON MAN, built for Linux (GNOME). A local LLM runs via Ollama, calls tools (tool calling) to control the computer, then answers out loud with Piper TTS. Nothing is sent to the cloud, except weather and public IP.",
+            'jarvis.chip2':'Ollama & ChromaDB','jarvis.footer':'Code available on GitHub','jarvis.link':'View',
+            'soufflerie.badge':'Completed','soufflerie.title':'Aerodynamic Wind Tunnel',
+            'soufflerie.desc':"Design and assembly of an experimental physical wind tunnel to observe how objects move through air and their aerodynamics.",
+            'soufflerie.chip1':'Applied Physics','soufflerie.chip2':'Modeling','soufflerie.chip3':'Practical Tests',
+            'soufflerie.footer':'Video demo','soufflerie.link':'Watch video',
+            'sec.parcours.title':'Journey & Commitments','sec.parcours.sub':'Projects, internships and volunteering.',
+            'filter.all':'All','filter.science':'Science & Research','filter.benevolat':'Volunteering',
+            'meta.perso':'Personal','meta.lycee':'School','meta.engagement':'Commitment','meta.benevolat':'Volunteering','meta.cide':'CIDE',
+            'meta.eco':'Eco-citizen','meta.physique':'Physics','meta.redaction':'Writing','meta.ciel':'Tech CIEL',
+            'gen.desc':'Building an AI-generated music detector.','gen.link':'Link to our project',
+            'nasa.desc':'Competing with a team of 5 people. Building a navigation system for Mars.',
+            'diva.desc':'Selection and defense of the innovative scientific project DIVA before a jury for the national CGénial competition.',
+            'bio.desc':'Immersion in applied research conditions around a scientific innovation project.',
+            'bio.ig':'See Instagram page','bio.site':'Visit the website',
+            'unicef.desc':'Active involvement in raising awareness and organizing workshops defending and applying children’s rights.',
+            'ideklic2.desc':'Four days of volunteer animation for a writing and manga-creation workshop, with artist Caro-lyn.',
+            'amb.desc':'Partnership with the Ligue 13 de l’Enseignement following the Convention on the Rights of the Child. Running an educational game.',
+            'marche.desc':'On-the-ground participation in a solidarity and eco-citizen initiative promoting urban biodiversity and social cohesion.',
+            'cnrs.desc':'Observation internship at the French National Centre for Scientific Research. Discovering fundamental research, condensed matter and low-temperature superconductivity.',
+            'minots.desc':'Writing articles and editorial work for the school newspaper.',
+            'ideklic1.desc':'First 4-day volunteer commitment to lead and animate a biathlon introductory workshop for children.',
+            'donbosco.desc':'Technical immersion focused on the BAC CIEL track (Cybersecurity, Computing, Networks and Electronics).',
+            'date.ete2025':'Summer 2025','date.courant2025':'2025 — Marseille','date.janv2025':'January 2025','date.ete2024':'Summer 2024','date.c4':'8th grade',
+            'sec.comp.title':'Areas of Expertise','sec.comp.sub':'A snapshot — but there is still so much I want to learn!',
+            'comp1.title':'Science & AI','comp2.title':'Writing & Media','comp3.title':'Civic Engagement',
+            'comp2.li1':'School article writing','comp2.li2':'Team communication','comp2.li3':'Scientific review',
+            'comp3.li1':'UNICEF Ambassador (CIDE)','comp3.li2':"Children's workshop animation",'comp3.li3':'Eco-citizen awareness',
+            'sec.contact.title':'Get in Touch','sec.contact.desc':'To discuss a project, a collaboration, or simply to chat, feel free to reach out via my social networks or email. I am open to all constructive conversations and learning opportunities.',
+            'contact.github':'GitHub Profile','contact.instagram':'Instagram',
+            'footer.copy':'© 2026 Joachim SERVANT. All rights reserved.','footer.tag':'High School Student',
+            'lang.label':'Language selection'
+        }
+    };
 
-        menuBtn.addEventListener('click', () => {
-            mobileMenu.classList.toggle('hidden');
+    function applyLang(lang){
+        document.documentElement.lang = lang;
+        // text nodes
+        document.querySelectorAll('[data-i18n]').forEach(el=>{
+            const key = el.getAttribute('data-i18n');
+            if(T[lang][key]!==undefined) el.textContent = T[lang][key];
         });
-
-        // Timeline Category Filter
-        const filterBtns = document.querySelectorAll('.filter-btn');
-        const timelineItems = document.querySelectorAll('.timeline-item');
-
-        filterBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                filterBtns.forEach(b => {
-                    b.classList.remove('bg-slate-900', 'text-white');
-                    b.classList.add('bg-white', 'border', 'border-slate-300', 'text-slate-700');
-                });
-
-                btn.classList.remove('bg-white', 'border', 'border-slate-300', 'text-slate-700');
-                btn.classList.add('bg-slate-900', 'text-white');
-
-                const filter = btn.getAttribute('data-filter');
-
-                timelineItems.forEach(item => {
-                    if (filter === 'all' || item.getAttribute('data-category') === filter) {
-                        item.style.display = 'block';
-                    } else {
-                        item.style.display = 'none';
-                    }
-                });
+        // attributes (e.g. aria-label)
+        document.querySelectorAll('[data-i18n-attr]').forEach(el=>{
+            el.getAttribute('data-i18n-attr').split(';').forEach(pair=>{
+                const [attr,key] = pair.split(':');
+                if(T[lang][key]!==undefined) el.setAttribute(attr.trim(), T[lang][key]);
             });
         });
+        // switch UI state
+        document.querySelectorAll('.lang-btn').forEach(b=> b.classList.toggle('active', b.dataset.lang===lang));
+        // active filter button text may change -> keep active styling
+        document.title = lang==='fr' ? 'Portfolio — Joachim SERVANT' : 'Portfolio — Joachim SERVANT';
+        localStorage.setItem('lang', lang);
+    }
+
+    document.querySelectorAll('.lang-btn').forEach(btn=>{
+        btn.addEventListener('click', ()=> applyLang(btn.dataset.lang));
+    });
+
+    /* =========================================================
+       MOBILE MENU
+    ========================================================= */
+    const menuBtn = document.getElementById('menu-btn');
+    const mobileMenu = document.getElementById('mobile-menu');
+    menuBtn.addEventListener('click', ()=> mobileMenu.classList.toggle('hidden'));
+    mobileMenu.querySelectorAll('a').forEach(a=> a.addEventListener('click', ()=> mobileMenu.classList.add('hidden')));
+
+    /* =========================================================
+       TIMELINE FILTER
+    ========================================================= */
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const timelineItems = document.querySelectorAll('.timeline-item');
+    filterBtns.forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+            filterBtns.forEach(b=> b.classList.remove('filter-active'));
+            btn.classList.add('filter-active');
+            const f = btn.getAttribute('data-filter');
+            timelineItems.forEach(item=>{
+                const show = (f==='all' || item.getAttribute('data-category')===f);
+                item.style.display = show ? 'block' : 'none';
+            });
+        });
+    });
+
+    /* =========================================================
+       SCROLL REVEAL + COUNTER + PROGRESS + SCROLLSPY + TOTOP
+    ========================================================= */
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // keep the first screen exactly one viewport tall, whatever the nav height
+    const navEl = document.querySelector('nav');
+    const setNavH = ()=> document.documentElement.style.setProperty('--nav-h', navEl.offsetHeight + 'px');
+    setNavH(); window.addEventListener('resize', setNavH);
+
+    if(!reduce){
+        // Re-playable reveal: fades in each time an element enters, resets when it fully leaves.
+        // Direction-aware: elements that left through the top come back down from above.
+        const onReveal = (entries)=>{
+            entries.forEach(e=>{
+                const el = e.target;
+                if(e.isIntersecting && e.intersectionRatio >= 0.12){
+                    el.classList.add('in');
+                } else if(!e.isIntersecting){
+                    el.classList.remove('in');
+                    el.dataset.from = e.boundingClientRect.top < 0 ? 'above' : 'below';
+                }
+            });
+        };
+        // First screen (hero + metrics): normal viewport, everything shows on load.
+        const ioTop  = new IntersectionObserver(onReveal, {threshold:[0, 0.12]});
+        // Rest of the page: the bottom 12% of the screen is a "dead zone" so sections
+        // never peek in from the bottom edge — they appear only once you're actually on them.
+        const ioPage = new IntersectionObserver(onReveal, {threshold:[0, 0.12], rootMargin:'0px 0px -12% 0px'});
+        document.querySelectorAll('[data-reveal]').forEach(el=>{
+            (el.closest('#top') ? ioTop : ioPage).observe(el);
+        });
+    } else {
+        document.querySelectorAll('[data-reveal]').forEach(el=> el.classList.add('in'));
+    }
+
+    // count-up
+    function animateCount(el){
+        const target = +el.dataset.count;
+        const suffix = el.dataset.suffix || '';
+        const dur = 1500, start = performance.now();
+        function step(t){
+            const p = Math.min((t-start)/dur,1);
+            const eased = 1-Math.pow(1-p,3);
+            el.textContent = Math.round(eased*target)+suffix;
+            if(p<1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+    }
+    const metricsSec = document.getElementById('metrics');
+    const countIO = new IntersectionObserver((entries)=>{
+        entries.forEach(e=>{ if(e.isIntersecting){ metricsSec.querySelectorAll('[data-count]').forEach(animateCount); countIO.disconnect(); } });
+    },{threshold:0.4});
+    countIO.observe(metricsSec);
+
+    // progress bar + back to top + scrollspy
+    const progress = document.getElementById('progress');
+    const toTop = document.getElementById('toTop');
+    const navLinks = document.querySelectorAll('.nav-link');
+    const sections = ['projets','parcours','competences','contact'].map(id=>document.getElementById(id));
+
+    function onScroll(){
+        const h = document.documentElement;
+        const scrolled = h.scrollTop / (h.scrollHeight - h.clientHeight);
+        progress.style.width = (scrolled*100)+'%';
+        toTop.classList.toggle('show', h.scrollTop > 500);
+        // scrollspy
+        let current = '';
+        sections.forEach(s=>{ if(s && h.scrollTop >= s.offsetTop - 140) current = s.id; });
+        navLinks.forEach(l=> l.classList.toggle('active', l.getAttribute('href')==='#'+current));
+    }
+    window.addEventListener('scroll', onScroll, {passive:true});
+    toTop.addEventListener('click', ()=> window.scrollTo({top:0, behavior:'smooth'}));
+    onScroll();
+
+    /* =========================================================
+       3D  — mouse tilt cards + glare
+    ========================================================= */
+    if(!reduce){
+        document.querySelectorAll('.tilt').forEach(card=>{
+            const glare = card.querySelector('.glare');
+            let raf = null, last = null;
+            function apply(){
+                raf = null;
+                if(!last) return;
+                const r = card.getBoundingClientRect();
+                const px = (last.clientX - r.left)/r.width;
+                const py = (last.clientY - r.top)/r.height;
+                const rx = (0.5 - py)*10, ry = (px - 0.5)*10;
+                card.style.transform = `perspective(1000px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-6px)`;
+                if(glare){ glare.style.setProperty('--mx', (px*100)+'%'); glare.style.setProperty('--my', (py*100)+'%'); }
+            }
+            card.addEventListener('pointerenter', ()=> card.classList.add('tilting'));
+            card.addEventListener('pointermove', e=>{ last = e; if(!raf) raf = requestAnimationFrame(apply); });
+            card.addEventListener('pointerleave', ()=>{
+                card.classList.remove('tilting');
+                card.style.transform = '';
+                last = null;
+                if(raf){ cancelAnimationFrame(raf); raf = null; }
+            });
+        });
+    }
+
+    /* =========================================================
+       THREE.JS  — hero particle constellation (teal/blue)
+    ========================================================= */
+    (function(){
+        const canvas = document.getElementById('bg-canvas');
+        if(!canvas || typeof THREE === 'undefined' || reduce) return;
+        const hero = document.getElementById('hero');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(70, hero.clientWidth/hero.clientHeight, 0.1, 1000);
+        camera.position.z = 60;
+        const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
+        renderer.setSize(hero.clientWidth, hero.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        const COUNT = 650;
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(COUNT*3);
+        const col = new Float32Array(COUNT*3);
+        const cTeal = new THREE.Color('#2ea3a3');
+        const cSky  = new THREE.Color('#5b8fb0');
+        const cLight= new THREE.Color('#8fcaca');
+        const palette = [cTeal, cSky, cLight, cSky, cTeal];
+        for(let i=0;i<COUNT;i++){
+            pos[i*3]   = (Math.random()-0.5)*160;
+            pos[i*3+1] = (Math.random()-0.5)*100;
+            pos[i*3+2] = (Math.random()-0.5)*120;
+            const c = palette[Math.floor(Math.random()*palette.length)];
+            col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+        geo.setAttribute('color', new THREE.BufferAttribute(col,3));
+        const mat = new THREE.PointsMaterial({ size:0.7, vertexColors:true, transparent:true, opacity:0.85, depthWrite:false, blending:THREE.AdditiveBlending });
+        const points = new THREE.Points(geo, mat);
+        scene.add(points);
+
+        // a faint wireframe icosahedron for extra "tech" depth
+        const icoGeo = new THREE.IcosahedronGeometry(14, 1);
+        const icoMat = new THREE.MeshBasicMaterial({ color:0x5b8fb0, wireframe:true, transparent:true, opacity:0.12 });
+        const ico = new THREE.Mesh(icoGeo, icoMat);
+        ico.position.set(28, 6, -20);
+        scene.add(ico);
+
+        let mx=0, my=0;
+        window.addEventListener('pointermove', e=>{
+            mx = (e.clientX/window.innerWidth - 0.5);
+            my = (e.clientY/window.innerHeight - 0.5);
+        });
+
+        function animate(){
+            requestAnimationFrame(animate);
+            points.rotation.y += 0.0008;
+            points.rotation.x += 0.0003;
+            ico.rotation.x += 0.0015; ico.rotation.y += 0.002;
+            camera.position.x += (mx*8 - camera.position.x)*0.03;
+            camera.position.y += (-my*6 - camera.position.y)*0.03;
+            camera.lookAt(scene.position);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', ()=>{
+            const w = hero.clientWidth, h = hero.clientHeight;
+            camera.aspect = w/h; camera.updateProjectionMatrix();
+            renderer.setSize(w,h);
+        });
+    })();
+
+    /* =========================================================
+       INIT LANGUAGE
+    ========================================================= */
+    (function(){
+        const saved = localStorage.getItem('lang');
+        const initial = (saved==='en' || saved==='fr') ? saved : 'fr';
+        applyLang(initial);
+    })();
     </script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a64a16b5de4f1f37',t:'MTc5NjM3OTczMw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a64a16b5de4f1f37',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
